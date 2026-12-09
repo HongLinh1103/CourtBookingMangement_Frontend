@@ -22,7 +22,10 @@ type ApiErrorResponseBody = {
 export const http: AxiosInstance = axios.create({
   baseURL: env.apiBaseUrl,
   timeout: env.apiTimeoutMs,
-  headers: { 'Content-Type': 'application/json' },
+  headers: {
+    'Content-Type': 'application/json',
+    'ngrok-skip-browser-warning': 'true',
+  },
 });
 
 /* ---------------------------------------------------------------- request */
@@ -57,7 +60,7 @@ const refreshAccessToken = async (refreshToken: string, previousAccessToken: str
     const { data } = await axios.post<{ data: { accessToken: string; refreshToken: string } }>(
       `${env.apiBaseUrl.replace(/\/+$/, '')}/auth/refresh-token`,
       { refreshToken },
-      { timeout: env.apiTimeoutMs },
+      { timeout: env.apiTimeoutMs, headers: { 'ngrok-skip-browser-warning': 'true' } },
     );
     if (tokenStorage.read()?.refreshToken !== refreshToken) return { expired: false };
     lastRotation = { previousAccessToken, accessToken: data.data.accessToken };
