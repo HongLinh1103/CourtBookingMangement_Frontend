@@ -1,5 +1,12 @@
+import { normalizePhoneNumber } from '../schemas/create-booking.schema';
 import dayjs from '@/lib/dayjs';
-import type { CreateBookingRequest, BookingTypeApi } from '../types/booking.types';
+import type {
+  BookingTypeApi,
+  CreateBookingFormValues,
+  CreateBookingDetailRequest,
+  CreateBookingRequest,
+  MultiCourtBookingSelection,
+} from '../types/booking.types';
 
 export const mapBookingTypeToPayload = (type: string): BookingTypeApi => {
   const normalized = (type || '').trim().toUpperCase();
@@ -8,7 +15,6 @@ export const mapBookingTypeToPayload = (type: string): BookingTypeApi => {
   }
   return 'FLEXIBLE';
 };
-
 export const mapBookingTypeToLabel = (type: string): string => {
   const normalized = (type || '').trim().toUpperCase();
   if (normalized === 'FIXED') {
@@ -17,7 +23,7 @@ export const mapBookingTypeToLabel = (type: string): string => {
   if (normalized === 'FLEXIBLE') {
     return 'Vãng lai';
   }
-  return type || '-';
+  return '-';
 };
 
 /**
@@ -27,9 +33,7 @@ export const mapBookingTypeToLabel = (type: string): string => {
  * CONFIRMED -> Đã xác nhận
  * CANCELLED -> Đã hủy
  */
-export const mapBookingStatus = (
-  status?: string | null,
-): { label: string; badgeClass: string } => {
+export const mapBookingStatus = (status?: string | null): { label: string; badgeClass: string } => {
   const upper = (status || '').trim().toUpperCase();
   switch (upper) {
     case 'FIXED':
@@ -63,7 +67,8 @@ export const mapBookingStatus = (
 /**
  * Maps payment method code to Vietnamese display label
  * CASH -> Tiền mặt
- * MOMO -> MoMo
+ * SEPAY -> SePay
+ * MOMO -> MoMo (historical bookings)
  * BANK_TRANSFER -> Chuyển khoản
  */
 export const mapPaymentMethod = (method?: string | null): string => {
@@ -73,10 +78,12 @@ export const mapPaymentMethod = (method?: string | null): string => {
       return 'Tiền mặt';
     case 'MOMO':
       return 'MoMo';
+    case 'SEPAY':
+      return 'SePay';
     case 'BANK_TRANSFER':
       return 'Chuyển khoản';
     default:
-      return method || '-';
+      return 'Không xác định';
   }
 };
 
@@ -86,9 +93,7 @@ export const mapPaymentMethod = (method?: string | null): string => {
  * PAID -> Đã thanh toán (Green)
  * PARTIAL_PAID / PARTIALLY_PAID -> Thanh toán một phần (Orange)
  */
-export const mapPaymentStatus = (
-  status?: string | null,
-): { label: string; badgeClass: string } => {
+export const mapPaymentStatus = (status?: string | null): { label: string; badgeClass: string } => {
   const upper = (status || '').trim().toUpperCase();
   switch (upper) {
     case 'UNPAID':
@@ -174,34 +179,79 @@ export const formatCurrency = (amount?: number | null): string => {
   return `${new Intl.NumberFormat('vi-VN').format(numeric)} VNĐ`;
 };
 
-export const toCreateBookingPayload = (
-  values: {
-    customerName: string;
-    phoneNumber: string;
-    bookingType: string;
-    note?: string;
-  },
-  context: {
-    branchId: string;
-    courtId: string;
-    bookingDate: string;
-    startTime: string;
-    endTime: string;
-    customerId?: string | null;
-    paymentMethod?: string;
-  },
+/**
+ * Formats time string (e.g. "16:00" -> "16:00:00") for Backend API
+ */
+export const formatTimeToApi = (time?: string | null): string => {
+  if (!time) return '';
+  const trimmed = time.trim();
+  if (/^\d{1,2}:\d{2}$/.test(trimmed)) {
+    const parts = trimmed.split(':');
+    const h = parts[0]?.padStart(2, '0');
+    const m = parts[1];
+    return `${h}:${m}:00`;
+  }
+  return trimmed;
+};
+
+/**
+ * Ensures booking date is formatted as YYYY-MM-DD for Backend API
+ */
+export const formatBookingDateToApi = (date?: string | null): string => {
+  if (!date) return '';
+  const parsed = dayjs(date);
+  return parsed.isValid() ? parsed.format('YYYY-MM-DD') : date;
+};
+
+export interface CreateBookingMapperContact {
+  customerName?: string;
+  phoneNumber?: string;
+}
+
+/**
+ * Single mapper for POST /api/bookings, used by every page.
+ * One request, one Detail per distinct Court, canonical HH:mm:ss times.
+ */
+export const toCreateBookingRequest = (
+  selection: MultiCourtBookingSelection,
+  values: CreateBookingFormValues,
+  contact: CreateBookingMapperContact = values,
 ): CreateBookingRequest => {
+  const defaultBookingDate = formatBookingDateToApi(selection.bookingDate);
+  const defaultStartTime = formatTimeToApi(selection.startTime);
+  const defaultEndTime = formatTimeToApi(selection.endTime);
+  const courtIds = Array.from(new Set((selection.courts ?? []).map((court) => court.courtId)));
+
+  const normalizedPhone = contact.phoneNumber
+    ? normalizePhoneNumber(contact.phoneNumber)
+    : undefined;
+
+  const details: CreateBookingDetailRequest[] =
+    selection.details && selection.details.length > 0
+      ? selection.details.map((d) => ({
+          courtId: d.courtId,
+          bookingDate: formatBookingDateToApi(d.bookingDate) || defaultBookingDate,
+          startTime: formatTimeToApi(d.startTime),
+          endTime: formatTimeToApi(d.endTime),
+        }))
+      : courtIds.map((courtId) => ({
+          courtId,
+          bookingDate: defaultBookingDate,
+          startTime: defaultStartTime,
+          endTime: defaultEndTime,
+        }));
+
   return {
-    branchId: context.branchId,
-    courtId: context.courtId,
-    customerId: context.customerId ?? null,
-    customerName: values.customerName.trim(),
-    phoneNumber: values.phoneNumber.trim(),
-    bookingDate: context.bookingDate,
-    startTime: context.startTime,
-    endTime: context.endTime,
-    bookingType: mapBookingTypeToPayload(values.bookingType),
-    paymentMethod: context.paymentMethod || 'CASH',
-    note: values.note?.trim() || '',
+    branchId: selection.branchId,
+    ...(selection.selectionHoldId && {
+      selectionHoldId: selection.selectionHoldId,
+      ownerSessionId: selection.ownerSessionId,
+    }),
+    bookingType: values.bookingType ?? 'FLEXIBLE',
+    paymentMethod: values.paymentMethod,
+    notes: values.notes?.trim() ?? '',
+    customerName: contact.customerName?.trim() || undefined,
+    phoneNumber: normalizedPhone || undefined,
+    details,
   };
 };

@@ -1,55 +1,56 @@
-import { useState } from 'react';
-import { Outlet } from 'react-router';
-import { Menu, Lightbulb } from 'lucide-react';
-import { Sidebar } from '@/components/layout/Sidebar';
-import { BottomNav } from '@/components/layout/BottomNav';
-import { LanguageSwitcher } from '@/shared/components/LanguageSwitcher';
+import { Outlet, useLocation } from 'react-router';
+import { MessageCircle } from 'lucide-react';
+import { WorkspaceHeader } from '@/components/layout/WorkspaceHeader';
+import { paths } from '@/app/router/paths';
+import { cn } from '@/lib/utils';
 
 export const AppLayout = () => {
-  const [isSidebarOpen, setSidebarOpen] = useState(false);
+  const { pathname } = useLocation();
+  const isCustomerPage = pathname === paths.myProfile || pathname === paths.playerMatchingProfile;
+  const isManagementWorkspace =
+    pathname === paths.bookings ||
+    pathname === paths.notifications ||
+    pathname === paths.posSales ||
+    pathname === paths.posManagement ||
+    pathname.startsWith(`${paths.posManagement}/`) ||
+    pathname === paths.adminBranches ||
+    pathname.startsWith(`${paths.adminBranches}/`) ||
+    pathname === paths.staffManagement ||
+    pathname.startsWith(`${paths.staffManagement}/`);
 
   return (
-    <div className="dashboard-canvas flex min-h-dvh flex-col bg-surface">
-      <Sidebar isOpen={isSidebarOpen} onClose={() => setSidebarOpen(false)} />
-      
-      {/* Top Header */}
-      <header className="sticky top-[env(safe-area-inset-top,0px)] z-20">
-        <div className="mx-auto flex h-14 items-center justify-between px-4 sm:h-16">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(true)}
-              className="grid size-10 place-items-center rounded-full text-white transition-colors hover:bg-white/20"
-              aria-label="Menu"
-            >
-              <Menu aria-hidden className="size-6" strokeWidth={2.5} />
-            </button>
-            <div className="flex h-10 items-center gap-2 rounded-full bg-white px-2 pr-4 shadow-[var(--shadow-card)]">
-              <div className="grid size-8 place-items-center rounded-full bg-[#dcfce7]">
-                <span className="text-[10px] font-black text-brand-600">ALO</span>
-              </div>
-              <span className="text-sm font-black tracking-tight text-brand-900">ALOBO</span>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 sm:gap-3">
-            <LanguageSwitcher variant="contrast" />
-            <button
-              type="button"
-              className="flex items-center gap-1.5 rounded-full bg-accent-gold px-3 py-1.5 text-sm font-bold text-white shadow-sm hover:bg-accent-gold/90"
-            >
-              <Lightbulb className="size-4" />
-              <span className="hidden sm:inline">Hướng dẫn</span>
-            </button>
-          </div>
-        </div>
-      </header>
-      
+    <div
+      className={cn(
+        'flex min-h-dvh flex-col',
+        isManagementWorkspace ? 'bg-surface-muted' : 'dashboard-canvas bg-surface',
+      )}
+    >
+      <WorkspaceHeader
+        isManagementWorkspace={isManagementWorkspace || pathname === paths.myProfile}
+        fixedGutter={isCustomerPage}
+      />
+
       {/* Main Content Area */}
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-[calc(5rem+env(safe-area-inset-bottom,0px))]">
+      <main
+        className={cn(
+          'mx-auto w-full min-w-0 flex-1 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]',
+          isManagementWorkspace ? 'px-3 sm:px-4 lg:pb-6' : !isCustomerPage && 'max-w-[100rem] px-3 sm:px-4 lg:px-6',
+          isCustomerPage && 'customer-page-frame',
+        )}
+      >
         <Outlet />
       </main>
 
-      <BottomNav />
+      <button
+        type="button"
+        aria-label="Chat"
+        className={cn(
+          'bg-brand-600 hover:bg-brand-700 fixed right-4 bottom-4 z-30 grid size-12 place-items-center rounded-full text-white shadow-lg',
+          isManagementWorkspace && 'lg:hidden',
+        )}
+      >
+        <MessageCircle aria-hidden className="size-6" />
+      </button>
     </div>
   );
 };

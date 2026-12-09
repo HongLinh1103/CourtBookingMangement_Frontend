@@ -1,7 +1,6 @@
-import React, { useCallback, useMemo, useEffect } from 'react';
-import { useNavigate } from 'react-router';
+import { useSearchParams } from 'react-router';
+import React, { useCallback, useMemo, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, Filter } from 'lucide-react';
 import { toast } from '@/lib/toast';
 import { SchedulerService } from '../services/scheduler.service';
 import { useCourtStatus } from '../hooks/useCourtStatus';
@@ -11,19 +10,36 @@ import { useCourtStatusStore } from '../store/court-status.store';
 import { useMyBranches } from '@/hooks/branches/useMyBranches';
 import { CourtStatusFilters } from '../components/CourtStatusFilters';
 import { LegendBar } from '../components/LegendBar';
-import { CourtScheduler } from '../components/CourtScheduler';
+import {
+  CourtScheduleBoard,
+  type CourtScheduleBoardCourt,
+  type CourtScheduleBoardBooking,
+} from '@/features/court-status/components/CourtScheduleBoard';
+import { SelectedScheduleSummary } from '@/features/court-status/components/SelectedScheduleSummary';
+import { CourtSelectionStatus } from '@/features/court-status/components/CourtSelectionStatus';
+import { useRealtimeCourtSelection } from '@/features/court-status/hooks/useRealtimeCourtSelection';
 import { BookingDetailDrawer } from '../components/BookingDetailDrawer';
-import { CreateBookingDialog } from '../components/CreateBookingDialog';
+import { CreateBookingDialog } from '@/features/bookings/components/CreateBookingDialog';
+import { EditBookingDialog } from '../components/EditBookingDialog';
+import type { MultiCourtBookingSelection } from '@/features/bookings/types/booking.types';
 import { CourtStatusBoardSkeleton } from '../components/CourtStatusBoardSkeleton';
 import { ErrorState } from '../components/ErrorState';
 import { EmptyState } from '../components/EmptyState';
 import type { BookingItem } from '../types/booking';
-import { LanguageSwitcher } from '@/shared/components/LanguageSwitcher';
-import { ManagementNavigation } from '@/components/navigation';
+import { WorkspaceHeader } from '@/components/layout/WorkspaceHeader';
+import { formatBookingDateToApi, formatTimeToApi } from '@/features/bookings/utils/booking.mapper';
+import { useAuthorization } from '@/features/auth/authorization';
+import { PERMISSIONS as P } from '@/shared/constants/permissions';
 
 export const CourtStatusPage: React.FC = () => {
   const { t } = useTranslation();
-  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedBookingId = searchParams.get('bookingId') ?? undefined;
+  const { hasPermission, hasAllPermissions } = useAuthorization();
+  const canCreate = hasPermission(P.BOOKING_CREATE);
+  const canUpdate = hasPermission(P.BOOKING_UPDATE);
+  const canUpdateStatus = hasPermission(P.BOOKING_STATUS_UPDATE);
+  const canCancel = hasAllPermissions([P.BOOKING_CANCEL, P.BOOKING_STATUS_UPDATE]);
 
   // Branch list from backend API
   const {
@@ -41,27 +57,25 @@ export const CourtStatusPage: React.FC = () => {
     selectedCourtGroup,
     slotInterval,
     filterParams,
-    dateLabel,
     handleDateChange,
     handleBranchChange,
     handleGroupChange,
     handleIntervalChange,
-    resetFilters,
   } = useCourtStatusFilters();
 
   // Auto-select branch logic
-  // Case 1 & Case 2: Auto select first branch when branches are loaded and none or invalid branch selected
-  // Case 3: No branches returned -> do not select branch
   useEffect(() => {
     if (myBranches.length === 0) return;
+    const requestedBranch = searchParams.get('branchId');
+    if (myBranches.some((branch) => branch.id === requestedBranch)) return;
 
     const branchExists = myBranches.some((b) => b.id === selectedBranch);
     if (!selectedBranch || !branchExists) {
       handleBranchChange(myBranches[0]!.id);
     }
-  }, [myBranches, selectedBranch, handleBranchChange]);
+  }, [myBranches, selectedBranch, handleBranchChange, searchParams]);
 
-  // Server state query & mutations (automatically refetches when filterParams.branchId changes)
+  // Server state query & mutations
   const {
     courts,
     bookings,
@@ -72,11 +86,8 @@ export const CourtStatusPage: React.FC = () => {
     isError,
     error,
     refetch,
-    createBooking,
-    isCreating,
     updateBooking,
     isUpdating,
-    cancelBooking,
     checkIn,
     checkOut,
   } = useCourtStatus(filterParams);
@@ -98,12 +109,60 @@ export const CourtStatusPage: React.FC = () => {
   const openEditDialog = useCourtStatusStore((s) => s.openEditDialog);
   const openDetailDrawer = useCourtStatusStore((s) => s.openDetailDrawer);
   const closeDetailDrawer = useCourtStatusStore((s) => s.closeDetailDrawer);
-
-  const handleBack = useCallback(() => {
-    navigate(-1);
-  }, [navigate]);
+  const closeBookingDetails = () => {
+    closeDetailDrawer();
+    if (linkedBookingId) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('bookingId');
+      setSearchParams(next, { replace: true });
+    }
+  };
 
   const isPastDate = useMemo(() => SchedulerService.isPastDate(selectedDate), [selectedDate]);
+  const filteredCourts = useMemo(() => {
+    if (!selectedCourtGroup || selectedCourtGroup === 'all') return courts;
+    return courts.filter((court) => court.courtGroupId === selectedCourtGroup);
+  }, [courts, selectedCourtGroup]);
+
+  // Board adapters
+  const boardCourts = useMemo<CourtScheduleBoardCourt[]>(() => {
+    return filteredCourts.map((c) => ({
+      id: c.id,
+      name: c.name,
+      status: c.isActive ? 'active' : 'inactive',
+      pricePerHour: c.pricePerHour,
+    }));
+  }, [filteredCourts]);
+
+  const boardBookings = useMemo<CourtScheduleBoardBooking[]>(() => {
+    return bookings.map((b) => ({
+      id: b.id,
+      courtId: b.courtId,
+      courtName: b.courtName,
+      customerName: b.customerName,
+      phoneNumber: b.phoneNumber,
+      bookingDate: b.date || selectedDate,
+      startTime: b.startTime,
+      endTime: b.endTime,
+      bookingType: b.bookingType,
+      bookingStatus: b.bookingStatus,
+      paymentStatus: b.paymentStatus,
+      color: b.color,
+      notes: b.notes,
+      checkedIn: b.checkedIn,
+      checkedOut: b.checkedOut,
+    }));
+  }, [bookings, selectedDate]);
+
+  const refreshBookings = useCallback(() => { void refetch(); }, [refetch]);
+  const realtime = useRealtimeCourtSelection(selectedBranch, selectedDate, boardCourts, refreshBookings, 60, canCreate);
+  const { normalizedRanges, totalDurationHours, totalCourtCount, removeRange, removeCourt, clearSelection } = realtime;
+  const { holdId, ownerSessionId } = realtime;
+  const [dialogHoldId, setDialogHoldId] = useState<string | null>(null);
+  const hasSelection = normalizedRanges.length > 0;
+  const handleToggleSlot = (court: CourtScheduleBoardCourt, slotTime: string) => {
+    realtime.toggleSlot(court.id, slotTime);
+  };
 
   const handleOpenCreateBooking = useCallback(
     (initial?: {
@@ -123,13 +182,7 @@ export const CourtStatusPage: React.FC = () => {
         );
         return;
       }
-      if (initial?.startTime && SchedulerService.isPastSlot(targetDate, initial.startTime)) {
-        toast.error(
-          t('courtStatus.pastSlotTooltip', 'Past time slots cannot be booked.'),
-          'Không thể đặt khung giờ trong quá khứ.',
-        );
-        return;
-      }
+      setDialogHoldId(holdId ?? null);
       openCreateDialog({
         branchId: initial?.branchId ?? selectedBranch,
         date: targetDate,
@@ -137,99 +190,95 @@ export const CourtStatusPage: React.FC = () => {
         ...initial,
       });
     },
-    [openCreateDialog, selectedDate, selectedBranch, t],
+    [openCreateDialog, selectedDate, selectedBranch, holdId, t],
   );
 
-  const handleOpenCreateEvent = useCallback(() => {
-    if (SchedulerService.isPastDate(selectedDate)) {
-      toast.error(
-        t('courtStatus.pastDateAlert', 'Cannot create bookings for past dates.'),
-        'Không thể tạo sự kiện cho các ngày trong quá khứ.',
-      );
-      return;
-    }
-    openCreateDialog({
-      courtId: courts[0]?.id,
-      date: selectedDate,
-      startTime: '08:00',
-      endTime: '12:00',
-    });
-  }, [openCreateDialog, courts, selectedDate, t]);
-
-  const handleCancelBooking = useCallback(
-    async (booking: BookingItem) => {
-      if (window.confirm(`Bạn có chắc chắn muốn hủy lịch đặt của ${booking.customerName}?`)) {
-        await cancelBooking(booking.id);
-        closeDetailDrawer();
-      }
-    },
-    [cancelBooking, closeDetailDrawer],
-  );
+  const [requestedCancelId, setRequestedCancelId] = useState<string | null>(null);
+  const handleCancelBooking = (booking: CourtScheduleBoardBooking) => {
+    const found = bookings.find((item) => item.id === booking.id);
+    if (!found) return;
+    setRequestedCancelId(found.id);
+    openDetailDrawer(found);
+  };
 
   const handleCheckIn = useCallback(
-    async (booking: BookingItem) => {
+    async (booking: CourtScheduleBoardBooking | BookingItem) => {
       await checkIn(booking.id);
     },
     [checkIn],
   );
 
   const handleCheckOut = useCallback(
-    async (booking: BookingItem) => {
+    async (booking: CourtScheduleBoardBooking | BookingItem) => {
       await checkOut(booking.id);
     },
     [checkOut],
   );
 
-  const handleCreateInvoice = useCallback((booking: BookingItem) => {
-    alert(`Tạo hóa đơn cho lịch đặt ${booking.bookingNumber} - ${booking.customerName}`);
+  const handleCreateInvoice = useCallback((booking: CourtScheduleBoardBooking | BookingItem) => {
+    alert(`Tạo hóa đơn cho lịch đặt ${booking.customerName}`);
   }, []);
 
   const handleSubmitBooking = useCallback(
     async (payload: Partial<BookingItem>) => {
       if (payload.id) {
         await updateBooking({ id: payload.id, data: payload });
-      } else {
-        await createBooking(payload);
       }
     },
-    [createBooking, updateBooking],
+    [updateBooking],
   );
 
+  // Multi-court booking selection mapped losslessly to CreateBookingDialog
+  const createSelection = useMemo<MultiCourtBookingSelection | null>(() => {
+    if (normalizedRanges.length > 0 && selectedBranch) {
+      const primaryRange = normalizedRanges[0]!;
+      const courtsMap = new Map<string, string>();
+      for (const r of normalizedRanges) {
+        courtsMap.set(r.courtId, r.courtName);
+      }
+      const selectedCourtsList = Array.from(courtsMap.entries()).map(([courtId, courtName]) => ({
+        courtId,
+        courtName,
+      }));
+
+      return {
+        branchId: selectedBranch,
+        selectionHoldId: holdId ?? undefined,
+        ownerSessionId,
+        bookingDate: formatBookingDateToApi(selectedDate),
+        startTime: formatTimeToApi(primaryRange.startTime),
+        endTime: formatTimeToApi(primaryRange.endTime),
+        courts: selectedCourtsList,
+        details: normalizedRanges.map((range) => ({
+          courtId: range.courtId,
+          courtName: range.courtName,
+          bookingDate: formatBookingDateToApi(range.bookingDate),
+          startTime: formatTimeToApi(range.startTime),
+          endTime: formatTimeToApi(range.endTime),
+        })),
+      };
+    }
+
+    // Fallback if dialog opened without slot selection (e.g. from event button or empty state)
+    const defaults = createDialogDefaultValues;
+    const court = courts.find((item) => item.id === defaults?.courtId) ?? courts[0];
+    const fallbackCourts = court ? [{ courtId: court.id, courtName: court.name }] : [];
+    if (!selectedBranch || fallbackCourts.length === 0) return null;
+    return {
+      branchId: selectedBranch,
+      bookingDate: defaults?.bookingDate ?? defaults?.date ?? selectedDate,
+      startTime: defaults?.startTime ? formatTimeToApi(defaults.startTime) : '08:00:00',
+      endTime: defaults?.endTime ? formatTimeToApi(defaults.endTime) : '09:00:00',
+      courts: fallbackCourts,
+    };
+  }, [normalizedRanges, holdId, ownerSessionId, selectedBranch, selectedDate, createDialogDefaultValues, courts]);
+
   return (
-    <div className="flex flex-col min-h-screen w-full bg-[#0d6838] text-white">
-      {/* Top Header Bar */}
-      <header className="sticky top-0 z-40 flex h-14 items-center justify-between px-4 bg-[#0d6838] border-b border-white/10 shadow-xs">
-        {/* Left: Back Button */}
-        <button
-          type="button"
-          onClick={handleBack}
-          aria-label={t('common.back', 'Quay lại')}
-          className="grid size-9 place-items-center rounded-full text-white/90 transition-colors hover:bg-white/15 active:scale-95"
-        >
-          <ArrowLeft className="size-5 stroke-[2.5]" />
-        </button>
-
-
-
-        <ManagementNavigation />
-
-        {/* Right: Language Switcher, Search and Filter Icons */}
-        <div className="flex items-center gap-1 sm:gap-2">
-          <LanguageSwitcher variant="contrast" className="mr-1" />
-
-          {/* Avatar here */}
-          <button
-            type="button"
-            aria-label={t('courtStatus.header.filter', 'Bộ lọc')}
-            className="grid size-9 place-items-center rounded-full text-white/90 transition-colors hover:bg-white/15 active:scale-95"
-          >
-            <Filter className="size-5 stroke-[2.2]" />
-          </button>
-        </div>
-      </header>
+    <div className="flex min-h-screen w-full flex-col bg-[#0d6838] text-white">
+      <WorkspaceHeader />
 
       {/* Filter Section */}
-      <section aria-label="Bộ lọc trạng thái sân" className="bg-[#0d6838] border-b border-white/10">
+      <section aria-label="Bộ lọc trạng thái sân" className="border-b border-white/10 bg-[#0d6838]">
         <CourtStatusFilters
           branches={myBranches}
           groups={groups}
@@ -250,12 +299,15 @@ export const CourtStatusPage: React.FC = () => {
       </section>
 
       {/* Legend Section */}
-      <section aria-label="Chú thích màu trạng thái" className="bg-[#0b5129]/90 border-b border-white/10">
+      <section
+        aria-label="Chú thích màu trạng thái"
+        className="border-b border-white/10 bg-[#0b5129]/90"
+      >
         <LegendBar />
       </section>
 
       {/* Main Content Area */}
-      <main className="flex-1 flex flex-col w-full h-full bg-white overflow-hidden">
+      <main className="relative flex h-full w-full flex-1 flex-col overflow-hidden bg-white">
         {isBranchesLoading || (isLoading && Boolean(selectedBranch)) ? (
           <CourtStatusBoardSkeleton />
         ) : isBranchesError ? (
@@ -263,7 +315,7 @@ export const CourtStatusPage: React.FC = () => {
             <ErrorState
               title={t('courtStatus.filters.branchLoadError', 'Failed to load branches')}
               message={
-                (branchesError as Error)?.message ||
+                branchesError?.message ||
                 t('courtStatus.branchLoadErrorDesc', 'Unable to retrieve your branch list.')
               }
               onRetry={() => void refetchBranches()}
@@ -292,59 +344,114 @@ export const CourtStatusPage: React.FC = () => {
           <div className="p-6">
             <EmptyState
               date={selectedDate}
-              onCreateBooking={isPastDate ? undefined : () => handleOpenCreateBooking({ date: selectedDate })}
+              onCreateBooking={
+                isPastDate || !canCreate
+                  ? undefined
+                  : () => handleOpenCreateBooking({ date: selectedDate })
+              }
             />
           </div>
         ) : (
-          <div className="flex flex-1 flex-col w-full h-full overflow-hidden">
-            <CourtScheduler
-              courts={courts}
-              bookings={bookings}
+          <div className="flex h-full w-full flex-1 flex-col overflow-hidden pb-16">
+            <CourtScheduleBoard
+              courts={boardCourts}
+              bookings={boardBookings}
+              selectedDate={selectedDate}
               openTime={openTime}
               closeTime={closeTime}
               slotInterval={slotInterval}
-              dateLabel={dateLabel}
               zoomLevel={zoomLevel}
               onZoomChange={setZoomLevel}
-              onResetFilters={resetFilters}
-              onOpenCreateBooking={handleOpenCreateBooking}
-              onOpenCreateEvent={handleOpenCreateEvent}
-              onSelectBooking={openDetailDrawer}
-              onEditBooking={openEditDialog}
-              onCheckIn={handleCheckIn}
-              onCheckOut={handleCheckOut}
-              onCreateInvoice={handleCreateInvoice}
-              onCancelBooking={handleCancelBooking}
+              getRealtimeState={realtime.getState}
+              branchToday={realtime.branchToday}
+              selectionReady={realtime.ready && canCreate}
+              onToggleSlot={canCreate ? handleToggleSlot : () => undefined}
+              onSelectBooking={(b) => {
+                const found = bookings.find((item) => item.id === b.id);
+                if (found) openDetailDrawer(found);
+              }}
+              onEditBooking={
+                canUpdate
+                  ? (b) => {
+                      const found = bookings.find((item) => item.id === b.id);
+                      if (found) openEditDialog(found);
+                    }
+                  : undefined
+              }
+              onCheckIn={canUpdateStatus ? handleCheckIn : undefined}
+              onCheckOut={canUpdateStatus ? handleCheckOut : undefined}
+              onCreateInvoice={hasPermission(P.PAYMENT_CREATE) ? handleCreateInvoice : undefined}
+              onCancelBooking={canCancel ? handleCancelBooking : undefined}
             />
+
+            <CourtSelectionStatus connected={realtime.connected} remaining={realtime.remaining} />
+            {/* Selected Schedule Summary Bar */}
+            {canCreate && hasSelection && (
+              <SelectedScheduleSummary
+                ranges={normalizedRanges}
+                totalDurationHours={totalDurationHours}
+                totalCourtCount={totalCourtCount}
+                disabled={realtime.busy}
+                onRemoveRange={removeRange}
+                onClearAll={clearSelection}
+                onConfirm={() => {
+                  if (!holdId) return;
+                  setDialogHoldId(holdId);
+                  openCreateDialog();
+                }}
+                confirmLabel={t('courtStatus.bottom.book', 'Đặt lịch')}
+              />
+            )}
           </div>
         )}
       </main>
 
       {/* Booking Detail Drawer (Sheet) */}
       <BookingDetailDrawer
-        bookingId={selectedBooking?.id}
-        booking={selectedBooking}
-        isOpen={isDetailDrawerOpen}
-        onClose={closeDetailDrawer}
+        key={linkedBookingId ?? selectedBooking?.id}
+        bookingId={linkedBookingId ?? selectedBooking?.id}
+        booking={linkedBookingId ? undefined : selectedBooking}
+        isOpen={Boolean(linkedBookingId) || isDetailDrawerOpen}
+        requestedCancelId={requestedCancelId}
+        onDismissCancelRequest={() => setRequestedCancelId(null)}
+        onClose={() => {
+          setRequestedCancelId(null);
+          closeBookingDetails();
+        }}
         onEdit={(b) => {
-          closeDetailDrawer();
+          closeBookingDetails();
           openEditDialog(b);
         }}
         onCheckIn={handleCheckIn}
-        onCancel={handleCancelBooking}
+        courts={courts.filter((court) => court.isActive)}
       />
 
       {/* Create / Edit Booking Modal Dialog */}
-      <CreateBookingDialog
-        isOpen={isCreateDialogOpen}
-        onClose={closeCreateDialog}
-        courts={courts}
-        branchId={selectedBranch}
-        defaultValues={createDialogDefaultValues}
-        editingBooking={editingBooking}
-        onSubmitBooking={handleSubmitBooking}
-        isLoading={isCreating || isUpdating}
-      />
+      {editingBooking && canUpdate ? (
+        <EditBookingDialog
+          isOpen={isCreateDialogOpen}
+          onClose={closeCreateDialog}
+          courts={courts}
+          branchId={selectedBranch}
+          editingBooking={editingBooking}
+          onSubmitBooking={handleSubmitBooking}
+          isLoading={isUpdating}
+        />
+      ) : canCreate && !editingBooking ? (
+        <CreateBookingDialog
+          isOpen={isCreateDialogOpen}
+          onClose={() => {
+            setDialogHoldId(null);
+            closeCreateDialog();
+          }}
+          mode="ADMIN"
+          selection={dialogHoldId && dialogHoldId !== holdId ? null : createSelection}
+          onRemoveCourt={removeCourt}
+          onBookingCreated={() => {
+            void refetch();
+          }}
+        />
+      ) : null}
     </div>
   );
 };

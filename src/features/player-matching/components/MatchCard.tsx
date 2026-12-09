@@ -25,10 +25,20 @@ const statusConfig: Record<
   MatchStatus,
   { label: string; badgeClass: string; dotClass: string }
 > = {
+  DRAFT: {
+    label: 'DRAFT',
+    badgeClass: 'bg-gray-100 text-gray-700 border-gray-300',
+    dotClass: 'bg-gray-400',
+  },
   OPEN: {
     label: 'OPEN',
     badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
     dotClass: 'bg-emerald-500',
+  },
+  LOCKED: {
+    label: 'Đã khóa',
+    badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
+    dotClass: 'bg-blue-500',
   },
   FULL: {
     label: 'FULL',

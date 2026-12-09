@@ -19,6 +19,7 @@ export const queryClient = new QueryClient({
 
 export const queryKeys = {
   auth: { me: ['auth', 'me'] as const },
+  profile: { me: ['profile', 'me'] as const },
   courts: {
     all: ['courts'] as const,
     list: (clubId: string) => ['courts', 'list', clubId] as const,
@@ -28,5 +29,6 @@ export const queryKeys = {
     all: ['bookings'] as const,
     byDate: (courtId: string, date: string) => ['bookings', courtId, date] as const,
   },
+  branchBookings: { all: ['branch-bookings'] as const },
   dashboard: { revenue: (range: string) => ['dashboard', 'revenue', range] as const },
 };

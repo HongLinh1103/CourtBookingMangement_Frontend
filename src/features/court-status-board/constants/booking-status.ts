@@ -1,3 +1,4 @@
+import { CUSTOMER_COURT_STATUS } from '@/features/customer-court-status/types/customer-status';
 import { STATUS_COLORS } from './colors';
 
 export interface BookingStatusConfig {
@@ -13,7 +14,7 @@ export interface BookingStatusConfig {
 export const COURT_BOOKING_STATUSES: readonly BookingStatusConfig[] = [
   {
     id: 'available',
-    name: 'Trắng',
+    name: 'Trống',
     color: STATUS_COLORS.AVAILABLE,
     textColor: '#334155',
     border: '#cbd5e1',
@@ -79,6 +80,54 @@ export const COURT_BOOKING_STATUSES: readonly BookingStatusConfig[] = [
     description: 'Chưa thanh toán tiền giờ thuê sân',
   },
 ] as const;
+
+export const COURT_BOOKING_STATUS_LEGEND: readonly BookingStatusConfig[] = [
+  {
+    id: 'available',
+    name: 'Trống',
+    color: STATUS_COLORS.AVAILABLE,
+    textColor: '#334155',
+    border: '#cbd5e1',
+    description: 'Sân trống / Chưa có lịch đặt',
+  },
+  {
+    id: 'selected',
+    name: 'Đang chọn',
+    color: STATUS_COLORS.RECURRING_BOOKING,
+    textColor: '#0c2a46',
+  },
+  {
+    id: 'booked',
+    name: 'Đã đặt',
+    color: STATUS_COLORS.DAILY_BOOKING,
+    textColor: '#143d29',
+  },
+  {
+    id: 'held',
+    name: 'Đã được chọn',
+    color: CUSTOMER_COURT_STATUS.HELD.color,
+    textColor: CUSTOMER_COURT_STATUS.HELD.textColor,
+  },
+  {
+    id: 'ticket_unpaid',
+    name: 'Chưa T.T tiền vé',
+    color: STATUS_COLORS.TICKET_UNPAID,
+    textColor: '#ffffff',
+    icon: 'dollar',
+    description: 'Chưa thanh toán tiền giờ thuê sân',
+  },
+] as const;
+
+export const PAYMENT_STATUSES = [
+  { id: 'paid', label: 'Đã thanh toán', name: 'Đã thanh toán', color: '#10b981' },
+  { id: 'unpaid', label: 'Chưa thanh toán', name: 'Chưa thanh toán', color: '#ef4444' },
+  { id: 'partially_paid', label: 'Thanh toán một phần', name: 'Thanh toán một phần', color: '#8b5cf6' },
+  { id: 'deposit_pending', label: 'Chờ KH cọc', name: 'Chờ KH cọc', color: STATUS_COLORS.DEPOSIT_PENDING },
+  { id: 'service_unpaid', label: 'Chưa T.T dịch vụ', name: 'Chưa T.T dịch vụ', color: STATUS_COLORS.SERVICE_UNPAID },
+  { id: 'ticket_unpaid', label: 'Chưa T.T tiền vé', name: 'Chưa T.T tiền vé', color: STATUS_COLORS.TICKET_UNPAID },
+] as const;
+
+export const TIMELINE_INTERVALS = [15, 30, 60] as const;
 
 export const getStatusConfig = (statusId: string): BookingStatusConfig => {
   const normId = (statusId || '').toUpperCase();

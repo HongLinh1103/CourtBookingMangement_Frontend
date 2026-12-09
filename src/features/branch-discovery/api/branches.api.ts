@@ -17,7 +17,7 @@ export const SEED_BRANCHES: BadmintonBranch[] = [
   {
     id: 'branch-001',
     slug: 'alobo-arena-quan-1',
-    name: 'ALOBO Arena Badminton Club - Quận 1',
+    name: 'LN BADMINTION Arena Badminton Club - Quận 1',
     tagline: 'Cụm sân cầu lông tiêu chuẩn BWF 5 sao ngay trung tâm Sài Gòn',
     address: '123 Huỳnh Thúc Kháng, Phường Bến Nghé',
     ward: 'Bến Nghé',
@@ -56,7 +56,7 @@ export const SEED_BRANCHES: BadmintonBranch[] = [
     isFeatured: true,
     isPromoted: true,
     description:
-      'ALOBO Arena Quận 1 tự hào là cụm sân cầu lông chất lượng hàng đầu thành phố với 12 sân trải thảm Yonex BWF cao cấp. Hệ thống điều hòa làm mát liên tục duy trì nhiệt độ 24°C, trần cao 11 mét thoáng đãng và hệ thống đèn LED gián tiếp chống lóa tối đa.',
+      'LN BADMINTION Arena Quận 1 tự hào là cụm sân cầu lông chất lượng hàng đầu thành phố với 12 sân trải thảm Yonex BWF cao cấp. Hệ thống điều hòa làm mát liên tục duy trì nhiệt độ 24°C, trần cao 11 mét thoáng đãng và hệ thống đèn LED gián tiếp chống lóa tối đa.',
     rules: [
       'Bắt buộc mang giày đế cao su non chuyên dụng sân cầu lông (non-marking).',
       'Không mang đồ ăn và nước có màu vào trong khu vực thảm thi đấu.',
@@ -449,9 +449,9 @@ export const normalizeBranch = (
       : typeof raw.coverImage === 'string'
         ? [raw.coverImage]
         : [
-            'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?q=80&w=1200&auto=format&fit=crop',
-            'https://images.unsplash.com/photo-1613918108466-292b78a8ef95?q=80&w=1200&auto=format&fit=crop',
-          ];
+          'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?q=80&w=1200&auto=format&fit=crop',
+          'https://images.unsplash.com/photo-1613918108466-292b78a8ef95?q=80&w=1200&auto=format&fit=crop',
+        ];
 
   return {
     id: String(raw.id ?? `branch-${Math.random().toString(36).slice(2, 7)}`),
@@ -459,9 +459,9 @@ export const normalizeBranch = (
       typeof raw.slug === 'string'
         ? raw.slug
         : String(raw.name ?? 'club')
-            .toLowerCase()
-            .replace(/\s+/g, '-'),
-    name: typeof raw.name === 'string' ? raw.name : 'Câu lạc bộ cầu lông ALOBO',
+          .toLowerCase()
+          .replace(/\s+/g, '-'),
+    name: typeof raw.name === 'string' ? raw.name : 'Câu lạc bộ cầu lông LN BADMINTION',
     tagline:
       typeof raw.tagline === 'string'
         ? raw.tagline
@@ -511,27 +511,27 @@ export const normalizeBranch = (
       Array.isArray(raw.courts) && raw.courts.length > 0
         ? (raw.courts as BranchCourtSummary[])
         : [
-            {
-              id: `${raw.id || 'b'}-c1`,
-              name: 'Sân 1 (VIP)',
-              surface: 'bwf_mat',
-              surfaceLabel: 'Thảm Yonex BWF Pro',
-              category: 'vip',
-              pricePerHour: maxPrice,
-              isAvailableNow: true,
-              availableSlotCount: 6,
-            },
-            {
-              id: `${raw.id || 'b'}-c2`,
-              name: 'Sân 2',
-              surface: 'bwf_mat',
-              surfaceLabel: 'Thảm tiêu chuẩn BWF',
-              category: 'standard',
-              pricePerHour: minPrice,
-              isAvailableNow: true,
-              availableSlotCount: 8,
-            },
-          ],
+          {
+            id: `${raw.id || 'b'}-c1`,
+            name: 'Sân 1 (VIP)',
+            surface: 'bwf_mat',
+            surfaceLabel: 'Thảm Yonex BWF Pro',
+            category: 'vip',
+            pricePerHour: maxPrice,
+            isAvailableNow: true,
+            availableSlotCount: 6,
+          },
+          {
+            id: `${raw.id || 'b'}-c2`,
+            name: 'Sân 2',
+            surface: 'bwf_mat',
+            surfaceLabel: 'Thảm tiêu chuẩn BWF',
+            category: 'standard',
+            pricePerHour: minPrice,
+            isAvailableNow: true,
+            availableSlotCount: 8,
+          },
+        ],
   };
 };
 
@@ -540,103 +540,29 @@ export const branchesApi = {
    * Search & browse badminton clubs with filters
    */
   getBranches: async (params?: BranchSearchParams): Promise<ApiResponse<BadmintonBranch[]>> => {
-    try {
-      const res = await http.get<Record<string, unknown> | unknown[]>('/branches', { params });
-      const rawData = res.data;
-      const rawList: (Partial<BadmintonBranch> & Record<string, unknown>)[] | null = Array.isArray(
-        rawData,
-      )
-        ? (rawData as (Partial<BadmintonBranch> & Record<string, unknown>)[])
-        : typeof rawData === 'object' &&
-            rawData !== null &&
-            'data' in rawData &&
-            Array.isArray((rawData as { data: unknown }).data)
-          ? ((rawData as { data: unknown[] })
-              .data as (Partial<BadmintonBranch> & Record<string, unknown>)[])
-          : null;
+    const res = await http.get<Record<string, unknown> | unknown[]>('/branches', { params });
+    const rawData = res.data;
+    const rawList: (Partial<BadmintonBranch> & Record<string, unknown>)[] | null = Array.isArray(
+      rawData,
+    )
+      ? (rawData as (Partial<BadmintonBranch> & Record<string, unknown>)[])
+      : typeof rawData === 'object' &&
+        rawData !== null &&
+        'data' in rawData &&
+        Array.isArray((rawData as { data: unknown }).data)
+        ? ((rawData as { data: unknown[] })
+          .data as (Partial<BadmintonBranch> & Record<string, unknown>)[])
+        : null;
 
-      if (rawList && rawList.length > 0) {
-        const normalized = rawList.map(normalizeBranch);
-        return createSuccessResponse(normalized, {
-          pageNumber: params?.page ?? 1,
-          pageSize: params?.pageSize ?? 20,
-          totalCount: normalized.length,
-          totalPages: 1,
-          hasPreviousPage: false,
-          hasNextPage: false,
-        });
-      }
-
-      // If backend returns empty array or unexpected format, use rich seed dataset
-      throw new Error('Fallback to rich seed dataset');
-    } catch {
-      await mockDelay(250);
-
-      let list = [...SEED_BRANCHES];
-
-      if (params?.keyword?.trim()) {
-        const q = params.keyword.toLowerCase().trim();
-        list = list.filter(
-          (b) =>
-            b.name.toLowerCase().includes(q) ||
-            b.address.toLowerCase().includes(q) ||
-            b.district.toLowerCase().includes(q) ||
-            b.city.toLowerCase().includes(q) ||
-            b.tagline.toLowerCase().includes(q),
-        );
-      }
-
-      if (params?.district && params.district !== 'all') {
-        list = list.filter((b) => b.district.toLowerCase() === params.district?.toLowerCase());
-      }
-
-      if (params?.city && params.city !== 'all') {
-        list = list.filter((b) => b.city.toLowerCase().includes(params.city!.toLowerCase()));
-      }
-
-      if (params?.amenities && params.amenities.length > 0) {
-        list = list.filter((b) =>
-          params.amenities!.every((reqAmenity) => b.amenities.includes(reqAmenity)),
-        );
-      }
-
-      if (params?.onlyOpenNow) {
-        list = list.filter((b) => b.isOpenNow);
-      }
-
-      if (params?.courtSurface && params.courtSurface !== 'all') {
-        list = list.filter((b) => b.courts.some((c) => c.surface === params.courtSurface));
-      }
-
-      if (params?.minPrice !== undefined && params.minPrice > 0) {
-        list = list.filter((b) => b.priceRange.max >= params.minPrice!);
-      }
-
-      if (params?.maxPrice !== undefined && params.maxPrice < 500000) {
-        list = list.filter((b) => b.priceRange.min <= params.maxPrice!);
-      }
-
-      // Sort
-      const sortBy = params?.sortBy ?? 'recommended';
-      list.sort((a, b) => {
-        if (sortBy === 'rating_desc') return b.rating - a.rating;
-        if (sortBy === 'price_asc') return a.priceRange.min - b.priceRange.min;
-        if (sortBy === 'price_desc') return b.priceRange.max - a.priceRange.max;
-        if (sortBy === 'distance_asc') return (a.distanceKm ?? 99) - (b.distanceKm ?? 99);
-        if (sortBy === 'courts_desc') return b.courtsCount - a.courtsCount;
-        // recommended
-        return (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0) || b.rating - a.rating;
-      });
-
-      return createSuccessResponse(list, {
-        pageNumber: params?.page ?? 1,
-        pageSize: params?.pageSize ?? 20,
-        totalCount: list.length,
-        totalPages: 1,
-        hasPreviousPage: false,
-        hasNextPage: false,
-      });
-    }
+    const normalized = (rawList ?? []).map(normalizeBranch);
+    return createSuccessResponse(normalized, {
+      pageNumber: params?.page ?? 1,
+      pageSize: params?.pageSize ?? 20,
+      totalCount: normalized.length,
+      totalPages: 1,
+      hasPreviousPage: false,
+      hasNextPage: false,
+    });
   },
 
   /**
@@ -671,7 +597,7 @@ export const branchesApi = {
       const result: BranchBookingResult = {
         bookingId: `res-${Date.now()}`,
         bookingCode,
-        status: 'confirmed',
+        status: 'CONFIRMED',
         branchName: booking.branchName,
         courtName: booking.courtName,
         bookingTime: `${booking.date} (${booking.startTime} - ${booking.endTime})`,

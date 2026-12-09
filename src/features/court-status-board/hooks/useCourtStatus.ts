@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { courtStatusService } from '@/services/court-status.service';
+import { useAuthStore } from '@/features/auth/store/auth.store';
 import { courtStatusApi } from '../api/court-status.api';
 import type { CourtStatusResponse, CourtStatusCourt, CourtScheduleItem } from '@/types/court-status';
 import type { CourtStatusFilterParams } from '../types/common';
@@ -57,6 +58,7 @@ function mapScheduleItemToBooking(item: CourtScheduleItem): BookingItem {
     bookingStatus: item.bookingStatus || 'Pending',
     paymentStatus: paymentMap[paymentStatusLower] ?? 'paid',
     notes: item.title,
+    color: item.color,
   };
 }
 
@@ -83,10 +85,11 @@ export const useCourtStatus = (
   const courtGroupId =
     typeof paramsOrBranchId === 'object' ? paramsOrBranchId.courtGroupId : undefined;
 
-  const isEnabled = Boolean(branchId && date);
+  const userId = useAuthStore((state) => state.user?.id);
+  const isEnabled = Boolean(branchId && date && userId);
 
   const query = useQuery<CourtStatusResponse>({
-    queryKey: QUERY_KEYS.COURT_STATUS(branchId, date),
+    queryKey: [...QUERY_KEYS.COURT_STATUS(branchId, date), 'management', userId],
     queryFn: () => courtStatusService.getCourtStatus(branchId, date),
     enabled: isEnabled,
     staleTime: 30_000,
@@ -120,14 +123,6 @@ export const useCourtStatus = (
 
   // Mapped bookings for backward compatibility
   const bookings: BookingItem[] = scheduleItems.map(mapScheduleItemToBooking);
-
-  // Mutations to preserve booking actions without breaking functionality
-  const createBookingMutation = useMutation({
-    mutationFn: (data: Partial<BookingItem>) => courtStatusApi.createBooking(data),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: courtStatusKeys.all });
-    },
-  });
 
   const updateBookingMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: Partial<BookingItem> }) =>
@@ -170,8 +165,6 @@ export const useCourtStatus = (
     branchName: query.data?.branchName || '',
     branchId: query.data?.branchId || branchId,
     groups: [],
-    createBooking: createBookingMutation.mutateAsync,
-    isCreating: createBookingMutation.isPending,
     updateBooking: updateBookingMutation.mutateAsync,
     isUpdating: updateBookingMutation.isPending,
     cancelBooking: cancelBookingMutation.mutateAsync,
